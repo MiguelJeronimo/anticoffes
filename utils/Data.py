@@ -10,7 +10,7 @@ class Data:
             data = json.load(file)
         return data
 
-    def wire_json(self, route, data):
+    def write_json(self, route, data):
         """
         @:param route  ruta del archivo json
         :return data   retorna un directorio con la informacion
@@ -18,7 +18,7 @@ class Data:
         with open(route, 'w', encoding='utf-8') as file:
             json.dump(data, fp=file, ensure_ascii=False, indent=4)
 
-    def wire_txt(self, route, mode, data):
+    def write_txt(self, route, mode, data):
         """
         @:param route  ruta del archivo json
         :return data   retorna un directorio con la informacion
