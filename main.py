@@ -1,5 +1,7 @@
+import platform
+import subprocess
 import cv2
-from colorama import init, Fore, Back, Style
+from colorama import init, Fore
 from pynput import keyboard
 from pynput.keyboard import KeyCode
 from camara.Camara import Camara
@@ -7,56 +9,65 @@ from utils.Data import Data
 from utils.Windows import Windows
 from utils.matches import matches
 
-
 init(autoreset=True)
 data = Data()
 windows = Windows()
-def on_press(key:KeyCode):
-    try:
-        print(f"{str(key)}")
-        if str(key) == "Key.space":
-            data.wire_txt("dictionary/frases.txt", 'a', " ")
-        data.wire_txt("dictionary/frases.txt", 'a', key.char)
-    except AttributeError:
-        print('special key {0} pressed'.format(key))
 
+RUTA_FRASES = "dictionary/frases.txt"
+RUTA_JSON = "dictionary/dictionary.json"
+
+def bloquear_pantalla():
+    """Bloquea el equipo dependiendo del sistema operativo."""
+    sistema = platform.system()
+    if sistema == "Windows":
+        windows.blocked()
+    elif sistema == "Darwin":  # macOS
+        # Pone en reposo la pantalla inmediatamente (requiere contraseña al despertar)
+        subprocess.run(["pmset", "displaysleepnow"])
+    else:
+        print(f"Bloqueo no soportado para el sistema: {sistema}")
+
+def on_press(key: KeyCode):
+    try:
+        if key == keyboard.Key.space:
+            data.write_txt(RUTA_FRASES, 'a', " ")
+        elif hasattr(key, 'char') and key.char is not None:
+            data.write_txt(RUTA_FRASES, 'a', key.char)
+    except Exception as e:
+        print(f"Error al registrar tecla: {e}")
 
 def on_release(key):
-    #detener el script al precionar esc
-    if key == keyboard.Key.enter:
-        text = data.read_txt('dictionary/frases.txt')
-        json = data.read_json('dictionary/dictionary.json')
-        match = matches(text, json['dictionaty'])
-        if match:
-            print(f"Detectamos que quisieron poner: {text}")
-            windows.blocked()
+    # Verificar coincidencias al presionar Enter o Espacio
+    if key in (keyboard.Key.enter, keyboard.Key.space):
+        text = data.read_txt(RUTA_FRASES)
+        config_json = data.read_json(RUTA_JSON)
+        
+        if matches(text, config_json.get('dictionary', [])):
+            print(Fore.YELLOW + f"Detectamos que quisieron poner: {text}")
+            
+            # 1. Bloquear pantalla
+            bloquear_pantalla()
+            
+            # 2. Capturar foto con la cámara
             cam = cv2.VideoCapture(0)
-            camera = Camara(camera=cam, cv2=cv2)
-            camera.capture("coffes")
-            camera.close()
-            # Stop listener
-            return False
-    if key == keyboard.Key.space:
-        text = data.read_txt('dictionary/frases.txt')
-        json = data.read_json('dictionary/dictionary.json')
-        match = matches(text, json['dictionaty'])
-        print(f"MATCH: {match}")
-        if match:
-            print(f"Detectamos que quisieron poner: {text}")
-            windows.blocked()
-            cam = cv2.VideoCapture(0)
-            camera = Camara(camera=cam, cv2=cv2)
-            camera.capture("coffes")
-            camera.close()
+            if cam.isOpened():
+                camera = Camara(camera=cam, cv2=cv2)
+                camera.capture("coffes")
+                camera.close()
+            else:
+                print(Fore.RED + "No se pudo acceder a la cámara.")
+                
+            # Limpiar archivo antes de salir y detener el listener
+            data.write_txt(RUTA_FRASES, 'w', "")
             return False
 
+    # Detener el script y limpiar historial al presionar Esc
     if key == keyboard.Key.esc:
-        data.wire_txt("dictionary/frases.txt", 'w', "")
-        # Stop listener
+        data.write_txt(RUTA_FRASES, 'w', "")
+        print(Fore.CYAN + "Script detenido y registro limpiado.")
         return False
 
 if __name__ == '__main__':
-    # Collect events until released
     print(Fore.RED + """
       AAAAA   N   N  TTTTT   III   CCCCC   OOO   FFFFF  FFFFF   EEEEE   SSSSS
       A   A   NN  N    T     I    C       O   O  F      F      E       S
@@ -64,16 +75,7 @@ if __name__ == '__main__':
       A   A   N  NN    T     I    C       O   O  F      F      E           S
       A   A   N   N    T    III   CCCCC   OOO   F      F      EEEEE   SSSSS
     """)
+    print(Fore.GREEN + "                            by Mike (Win/Mac Edition)\n")
 
-    # Estilo normal con texto blanco y fondo azul
-    print(Fore.GREEN+  "                            by Mike")
-    with keyboard.Listener(
-            on_press=on_press,
-            on_release=on_release) as listener:
+    with keyboard.Listener(on_press=on_press, on_release=on_release) as listener:
         listener.join()
-
-    # ...or, in a non-blocking fashion:
-    listener = keyboard.Listener(
-        on_press=on_press,
-        on_release=on_release)
-    listener.start()
